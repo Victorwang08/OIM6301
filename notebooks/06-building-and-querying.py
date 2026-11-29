@@ -647,7 +647,7 @@ def _(ask, mo, requests):
         _path.write_bytes(_reply.content)
     orders_file = _path.as_posix()
     ask(f"SELECT count(*) AS orders FROM '{orders_file}'")
-    return
+    return (orders_file,)
 
 
 @app.cell(hide_code=True)
@@ -658,6 +658,39 @@ def _(mo):
 
     **Going further.** Rank the countries by freight per order instead, and see which countries move.
     """)
+    return
+
+
+@app.cell
+def _(ask, orders_file):
+    ask(f"""
+        SELECT COUNT(DISTINCT ShipCountry) AS country_count
+        FROM '{orders_file}'
+    """)
+    return
+
+
+@app.cell
+def _(ask, orders_file):
+    ask(f"""
+        SELECT
+            ShipCountry,
+            COUNT(*) AS order_count,
+            ROUND(SUM(Freight), 2) AS total_freight
+        FROM '{orders_file}'
+        GROUP BY ShipCountry
+        ORDER BY total_freight DESC
+    """)
+    return
+
+
+@app.cell
+def _():
+    return
+
+
+@app.cell
+def _():
     return
 
 
