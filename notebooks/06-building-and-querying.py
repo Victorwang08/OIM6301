@@ -515,6 +515,89 @@ def _(mo):
     return
 
 
+@app.cell
+def _(ask):
+    ask("""
+        SELECT county, COUNT(*) AS town_count
+        FROM towns
+        GROUP BY county
+        ORDER BY county
+    """)
+    return
+
+
+@app.cell
+def _(ask):
+    ask("""
+        SELECT *
+        FROM counties
+    """)
+    return
+
+
+@app.cell
+def _():
+    return
+
+
+@app.cell
+def _(ask):
+    ask("""
+        SELECT SUM(town_count) AS total_towns
+        FROM (
+            SELECT county, COUNT(*) AS town_count
+            FROM towns
+            GROUP BY county
+        ) AS county_counts
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Each row in towns belongs to exactly one county. GROUP BY puts each row into one county group, so adding the counts of all groups counts every row exactly once. Therefore, the sum must equal the total number of rows in towns: 351.
+    """)
+    return
+
+
+@app.cell
+def _(ask):
+    ask("""
+        SELECT
+            county,
+            SUM(population) AS total_population,
+            ROUND(
+                100.0 * SUM(
+                    CASE
+                        WHEN average_single_family_bill_dollars > 10000
+                        THEN population
+                        ELSE 0
+                    END
+                ) / SUM(population),
+                2
+            ) AS population_share_pct
+        FROM towns
+        GROUP BY county
+        ORDER BY total_population DESC
+    """)
+    return
+
+
+@app.cell
+def _(ask):
+    ask("""
+        SELECT SUM(population) AS total_population
+        FROM towns
+    """)
+    return
+
+
+@app.cell
+def _():
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
