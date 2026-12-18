@@ -15,7 +15,7 @@
 
 import marimo
 
-__generated_with = "0.26.1"
+__generated_with = "0.24.2"
 app = marimo.App(width="medium", sql_output="polars")
 
 
@@ -486,6 +486,26 @@ def _(mo):
     return
 
 
+@app.cell
+def _(LogisticRegression, validation_accuracy):
+    validation_accuracy(LogisticRegression(), ["days_since_last"])
+    return
+
+
+@app.cell
+def _(LogisticRegression, validation_accuracy):
+    validation_accuracy(LogisticRegression(), ["log_orders"])
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    Order count told me more about who would come back. Using log_orders alone gave 68.5% validation accuracy, compared with 63.4% for days_since_last. That's a difference of 5.1 percentage points.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -670,6 +690,34 @@ def _(mo):
     return
 
 
+@app.cell
+def _(more_features, validation_accuracy):
+    from sklearn.ensemble import HistGradientBoostingClassifier
+
+    boost = HistGradientBoostingClassifier(random_state=0)
+    validation_accuracy(boost, more_features)
+    return (boost,)
+
+
+@app.cell
+def _(boost, more_features, training_features):
+    _x = training_features.select(more_features)
+    _y = training_features["bought_again"]
+    boost.fit(_x, _y)
+    round(boost.score(_x, _y), 3)
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    The boosted trees got 83.1% on training and 65.9% on validation. That drop of 17.2 percentage points suggests overfitting.
+
+    I'd give marketing the logistic regression with recency and order count. Its validation accuracy was 69.5%, tied with the five-feature regression and ahead of the limited forest (68.6%), boosted trees (65.9%) and full forest (64.0%). The extra three features didn't improve the result.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -812,9 +860,28 @@ def _(mo):
     ## ✏️ C · Your Product
 
     1. In a markdown cell, name something your final project's product could predict, a number or a category, the rows it would learn from, and the features it would use. If no row in your data has its answer known in advance, write that down instead: this kind of model needs one.
+
     2. In a markdown cell, name the baseline you would compare it with, and explain how you would test it before showing a prediction to a user.
 
     **Going further.** Add the model to your product: go through sections 4 to 7 on your own table, and show each prediction with its result on the test rows.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    AutoMatch could estimate the asking price of a used car. Each row would be one listing with a known asking price. I'd use make, model, model year, mileage and body type. The listings don't tell me what the buyer actually paid.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    My baseline would be the median asking price for the same make, model and year in the training data. For an unseen group I'd use the overall training median.
+
+    I'd keep listings for the same car together when splitting the data. I'd use validation to pick a model, then compare it with the baseline once on held-out cars. I'd measure mean absolute error in dollars and check it by price range. If the model beats the baseline, I'd show the typical error next to the estimate.
     """)
     return
 
