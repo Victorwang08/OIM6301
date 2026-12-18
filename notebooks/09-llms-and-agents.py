@@ -186,7 +186,7 @@ def _(mo):
 @app.cell
 def _(count_next_letters, random, town_names):
     LETTERS_LOOKED_AT = 1
-    TEMPERATURE = 1.0
+    TEMPERATURE = 2.0
 
     _generator = random.Random(7)
     _counts = count_next_letters(town_names, LETTERS_LOOKED_AT)
@@ -195,6 +195,18 @@ def _(count_next_letters, random, town_names):
     ]
     real_towns_made = sum(made in town_names for made in made_names)
     made_names, f"{real_towns_made} of 12 are real towns"
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    I expected three letters to produce more real towns because the model could keep longer parts of each name together. It went from 0 of 12 with one letter to 7 of 12 with three.
+
+    Back at one letter, 0.3 gave short names like wan and bon, and m appeared twice. At 2.0 I got longer strings like gashfinachestin and unusual letter combinations like nblepexfonen.
+
+    Marlton sounded real to me because it ends like Charlton. I'd check the full list of 351 Massachusetts cities and towns. Marlton isn't on it.
+    """)
     return
 
 
@@ -298,6 +310,22 @@ def _(mo):
     return
 
 
+@app.cell
+def _(mo):
+    mo.md("""
+    The loss started at 3.1188 and went down overall, but it jumped around because each step used one name. At 1,000 steps and temperature 0.5, bongham, bratham and wentham all ended in ham. Nobody gave the model a rule about town endings.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    At 1.0 and the same 1,000 steps, names were more varied. I still got deatham, but also noudrhanf and even a single letter, a. With only 200 steps at 1.0, I saw more awkward groups of consonants like nlndter and furbifld. Fewer names had familiar endings.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -387,7 +415,7 @@ def _():
     def text_of(model_reply):
         return "".join(block.text for block in model_reply.content if block.type == "text")
 
-    SENTENCE = "Two children, a house around 800,000 dollars, close to Boston."
+    SENTENCE = "I'm looking for a condo in Brookline, MA for $725,000."
     return SENTENCE, text_of
 
 
@@ -441,12 +469,12 @@ def _(MODEL, client, county_names, json, text_of):
         text = text.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
         return json.loads(text)
 
-    def ask_for_values(sentence):
+    def ask_for_values(sentence, instructions=INSTRUCTIONS):
         model_reply = client.messages.create(
             model=MODEL,
             max_tokens=300,
             thinking={"type": "disabled"},
-            system=INSTRUCTIONS,
+            system=instructions,
             messages=[{"role": "user", "content": sentence}],
         )
         try:
@@ -457,7 +485,7 @@ def _(MODEL, client, county_names, json, text_of):
             return {"not a JSON object": text_of(model_reply)}, model_reply
         return values, model_reply
 
-    return (ask_for_values,)
+    return INSTRUCTIONS, ask_for_values
 
 
 @app.cell
@@ -664,7 +692,8 @@ def _(mo):
 
 @app.cell
 def _(MODEL, PRIORITIES, client, text_of, towns_by_priority):
-    PRIORITY_SENTENCE = "We just want the smallest property tax bill we can find."
+    # Prediction: highest income
+    PRIORITY_SENTENCE = "I want to live where residents earn the most per person."
 
     def choose_priority(sentence):
         model_reply = client.messages.create(
@@ -687,6 +716,8 @@ def _(MODEL, PRIORITIES, client, text_of, towns_by_priority):
         if _label
         else "No label matched. Ask the buyer again.",
     )
+    train_label = choose_priority("I need a commuter rail stop within walking distance.")
+    (_label, train_label)
     return
 
 
@@ -728,7 +759,7 @@ def _(MODEL, client, norfolk_facts, numbers_not_given, text_of):
             thinking={"type": "disabled"},
             system=(
                 "Explain these facts to a home buyer in two sentences. "
-                "Use only the numbers given, and compute no new ones."
+                "Use only the numbers given."
             ),
             messages=[{"role": "user", "content": facts}],
         )
@@ -758,6 +789,30 @@ def _(mo):
     return
 
 
+@app.cell
+def _(INSTRUCTIONS, SENTENCE, ask_for_values, check_values, find_towns):
+    no_place = "My budget is $620,000 and I'd like a backyard."
+    missing_values = ask_for_values(no_place)[0]
+    town_prompt = INSTRUCTIONS.replace('"county"', '"town"')
+    changed_values = ask_for_values(SENTENCE, town_prompt)[0]
+    (missing_values, find_towns(no_place), changed_values, check_values(changed_values))
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    Brookline came back as Norfolk County, which is what I meant. With just a budget and a backyard, county was None and find_towns asked for a location. In AutoMatch, I'd leave optional filters like make open when they're None and ask for any missing information needed to run the search.
+
+    Changing the key from county to town gave me the same price and town set to Norfolk. check_values returned an empty list. It uses .get(), so a missing county key looks the same as an explicit None. I'd check that the key exists first.
+
+    I predicted highest income for the first request and got it. The commuter rail request also got highest income, even though none of the labels fit. I'd add an Other option and ask a follow-up before sorting the towns.
+
+    After I removed the instruction against doing calculations, numbers_not_given still returned an empty list on this run.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -779,6 +834,7 @@ def _():
         ("a town named like another county", "Something in Franklin, around 450k.", 450_000, "Norfolk"),
         ("part of Boston", "A condo in Dorchester for $550,000.", 550_000, "Suffolk"),
         ("no place at all", "We have two kids and about $800,000 to spend.", 800_000, None),
+        ("outside Massachusetts", "I want a house in Miami, Florida for $480,000.", 480_000, None),
     ]
     len(TEST_SENTENCES)
     return (TEST_SENTENCES,)
@@ -828,6 +884,14 @@ def _(test_results, test_tokens):
     return
 
 
+@app.cell
+def _(test_results, test_tokens):
+    _total = (test_tokens["input tokens"] * 0.60 + test_tokens["output tokens"] * 2.40) / 1_000_000
+    _per_request = _total / test_results.height
+    {"USD per request": round(_per_request, 8), "USD for 30 days": round(_per_request * 1000 * 30, 2)}
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -839,6 +903,16 @@ def _(mo):
     2. In a markdown cell, write the count, the cost of one request, and what that cost would be if 1,000 people used your product once a day for a month.
 
     **Going further.** Write a second version of `INSTRUCTIONS`, such as one that gives an example sentence and its JSON. Run the same sentences with each version and compare the count and the cost.
+    """)
+    return
+
+
+@app.cell
+def _(mo):
+    mo.md("""
+    My new case was a house in Miami, Florida. I expected 480,000 and None. The model got both right. I'd ask for a Massachusetts location before showing tax estimates. The one miss was Franklin. The town is in Norfolk County, but the model returned Franklin County. Both are valid county names, so checking the list alone can't catch that mistake.
+
+    This run got 6 of 7 right. At the class rates, 731 input tokens and 110 output tokens cost at most USD 0.0007026 in total. Dividing by 7 gives about USD 0.00010037 per request. For 1,000 people making one request a day for 30 days, that's about USD 3.01 at the same average length.
     """)
     return
 
